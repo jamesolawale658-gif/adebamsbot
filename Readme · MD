@@ -1,0 +1,61 @@
+# adebamsbot
+
+A Telegram bot that answers questions using Claude. Deployed via GitHub + Railway.
+
+## 1. Create the Telegram bot
+
+1. Open Telegram and message **@BotFather**.
+2. Send `/newbot` and follow the prompts.
+3. When asked for a username, use `adebamsbot` (must end in "bot" and be unique — Telegram will tell you if it's taken).
+4. BotFather gives you a **token** that looks like `123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ`. Save it — you'll need it below.
+
+## 2. Get an Anthropic API key
+
+1. Go to [console.anthropic.com](https://console.anthropic.com).
+2. Create an API key under **Settings > API Keys**.
+3. Save it — you'll need it below.
+
+## 3. Push this project to GitHub
+
+From this folder:
+
+```bash
+git init
+git add .
+git commit -m "Initial commit: adebamsbot"
+git branch -M main
+git remote add origin https://github.com/YOUR_USERNAME/adebamsbot.git
+git push -u origin main
+```
+
+(Create the empty `adebamsbot` repo on GitHub first, without a README, so the push doesn't conflict.)
+
+## 4. Deploy to Railway
+
+1. Go to [railway.app](https://railway.app) and sign in with GitHub.
+2. Click **New Project > Deploy from GitHub repo**, and pick `adebamsbot`.
+3. Railway will detect it's a Node app and build it automatically.
+4. Go to your new service's **Variables** tab and add:
+   - `TELEGRAM_BOT_TOKEN` = the token from BotFather
+   - `ANTHROPIC_API_KEY` = your Anthropic API key
+5. Railway will redeploy automatically once the variables are saved.
+6. Check the **Deployments > View Logs** tab — you should see `adebamsbot is running...`.
+
+That's it. Message your bot on Telegram and it should reply.
+
+## Local testing (optional)
+
+```bash
+cp .env.example .env
+# fill in your real values in .env
+npm install
+node -r dotenv/config index.js
+```
+
+(Install `dotenv` as a dev dependency if you want this local step: `npm install dotenv`.)
+
+## Notes
+
+- The bot uses **long polling**, which works well on Railway since your service stays running continuously (unlike serverless platforms where polling doesn't work).
+- Conversation memory is kept in-process per chat and resets whenever the bot restarts or redeploys. That's expected for a simple setup — no database required.
+- Send `/reset` in the chat to manually clear a conversation's history.
