@@ -1,0 +1,87 @@
+const TelegramBot = require('node-telegram-bot-api');
+const Anthropic = require('@anthropic-ai/sdk');
+
+const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+
+if (!TELEGRAM_TOKEN) {
+  console.error('Missing TELEGRAM_BOT_TOKEN environment variable.');
+  process.exit(1);
+}
+if (!ANTHROPIC_API_KEY) {
+  console.error('Missing ANTHROPIC_API_KEY environment variable.');
+  process.exit(1);
+}
+
+const bot = new TelegramBot(TELEGRAM_TOKEN, { polling: true });
+const anthropic = new Anthropic({ apiKey: ANTHROPIC_API_KEY });
+
+// Keep a short rolling history per chat so replies have context.
+// This resets when the bot restarts (fine for most small projects).
+const chatHistories = new Map();
+const MAX_HISTORY_MESSAGES = 10;
+
+function getHistory(chatId) {
+  if (!chatHistories.has(chatId)) chatHistories.set(chatId, []);
+  return chatHistories.get(chatId);
+}
+
+function pushToHistory(chatId, role, content) {
+  const history = getHistory(chatId);
+  history.push({ role, content });
+  while (history.length > MAX_HISTORY_MESSAGES) history.shift();
+}
+
+bot.onText(/\/start/, (msg) => {
+  bot.sendMessage(
+    msg.chat.id,
+    "Hi, I'm adebamsbot. Ask me anything and I'll do my best to answer.\n\nSend /reset to clear our conversation history."
+  );
+});
+
+bot.onText(/\/reset/, (msg) => {
+  chatHistories.delete(msg.chat.id);
+  bot.sendMessage(msg.chat.id, 'Conversation history cleared.');
+});
+
+bot.on('message', async (msg) => {
+  const chatId = msg.chat.id;
+  const text = msg.text;
+
+  // Ignore commands already handled above, and non-text messages.
+  if (!text || text.startsWith('/')) return;
+
+  bot.sendChatAction(chatId, 'typing');
+
+  try {
+    pushToHistory(chatId, 'user', text);
+
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 1000,
+      messages: getHistory(chatId),
+    });
+
+    const reply = response.content
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text)
+      .join('\n')
+      .trim();
+
+    pushToHistory(chatId, 'assistant', reply);
+
+    await bot.sendMessage(chatId, reply || "I couldn't come up with a reply to that.");
+  } catch (err) {
+    console.error('Error handling message:', err);
+    await bot.sendMessage(
+      chatId,
+      "Something went wrong on my end. Try again in a moment."
+    );
+  }
+});
+
+bot.on('polling_error', (err) => {
+  console.error('Polling error:', err.message);
+});
+
+console.log('adebamsbot is running...');
